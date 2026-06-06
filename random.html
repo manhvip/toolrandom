@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Random & Timeline Tool</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f4f4;
+            padding: 30px;
+        }
+
+        .box {
+            max-width: 960px;
+            margin: auto auto 24px;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+
+        h2 { margin-bottom: 20px; }
+        h3 { margin: 0 0 10px; font-size: 16px; }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 200px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            resize: vertical;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+
+        textarea.tall { height: 320px; }
+
+        input[type="time"],
+        input[type="number"] {
+            padding: 8px 10px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        .time-field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .time-field > span {
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .time-picker {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .time-picker select {
+            padding: 8px 6px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font-size: 15px;
+            font-family: Consolas, monospace;
+            background: white;
+            cursor: pointer;
+        }
+
+        .time-picker .sep {
+            font-weight: bold;
+            color: #555;
+        }
+
+        input.count-input {
+            width: 120px;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        button {
+            margin-top: 20px;
+            padding: 12px 20px;
+            border: none;
+            background: #007bff;
+            color: white;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        button:hover { background: #0056b3; }
+        button.secondary { background: #28a745; }
+        button.secondary:hover { background: #1e7e34; }
+
+        button.toggle-btn {
+            margin-top: 12px;
+            background: #6c757d;
+            font-size: 14px;
+            padding: 8px 16px;
+        }
+
+        button.toggle-btn:hover { background: #545b62; }
+
+        .mode-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .mode-group label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+        }
+
+        .acc-block {
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 14px;
+        }
+
+        .count-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 10px;
+        }
+
+        .count-row label {
+            font-weight: bold;
+            min-width: 140px;
+        }
+
+        .gap-badge {
+            font-size: 12px;
+            color: #666;
+            background: #eef;
+            padding: 4px 8px;
+            border-radius: 6px;
+        }
+
+        .time-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            align-items: center;
+            margin: 20px 0 8px;
+        }
+
+        .time-row label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+            margin: 16px 0;
+            padding: 14px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+
+        .summary-item strong {
+            display: block;
+            font-size: 13px;
+            color: #555;
+            margin-bottom: 4px;
+        }
+
+        .summary-item span {
+            font-size: 18px;
+            font-weight: bold;
+            color: #007bff;
+        }
+
+        .table-wrap { overflow-x: auto; margin-top: 12px; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px 10px;
+            text-align: left;
+        }
+
+        th { background: #007bff; color: white; }
+        tr:nth-child(even) { background: #f9f9f9; }
+
+        .tag-dk { color: #0d6efd; font-weight: bold; }
+        .tag-nap { color: #198754; font-weight: bold; }
+
+        .hidden { display: none !important; }
+
+        .error { color: #dc3545; margin-top: 12px; font-weight: bold; }
+        .warn { color: #856404; margin-top: 8px; font-weight: bold; }
+        .hint { font-size: 13px; color: #666; margin-top: 6px; }
+
+        .calc-preview {
+            margin: 12px 0 0;
+            padding: 12px 14px;
+            background: #eef6ff;
+            border-radius: 8px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .calc-preview strong { color: #0d6efd; }
+
+        @media (max-width: 700px) {
+            .grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="box">
+    <h2>Random Danh Sách Số</h2>
+    <div class="grid">
+        <div>
+            <h3>Input</h3>
+            <textarea id="input" placeholder="Nhập mỗi dòng 1 mã (thẻ: Nhà mạng&#9;Mệnh giá&#9;Seri&#9;PIN). Viettel seri 15 số, Vina 14 số — thiếu sẽ tự thêm 0 đầu."></textarea>
+        </div>
+        <div>
+            <h3>Kết quả</h3>
+            <textarea id="output" readonly></textarea>
+        </div>
+    </div>
+    <button onclick="randomize()">Random Ngay</button>
+</div>
+
+<div class="box">
+    <h2>Timeline Lịch Chạy Acc</h2>
+
+    <div class="mode-group">
+        <label>
+            <input type="radio" name="mode" value="register" onchange="updateMode()" />
+            Chỉ đăng ký (A)
+        </label>
+        <label>
+            <input type="radio" name="mode" value="deposit" onchange="updateMode()" />
+            Chỉ nạp (B)
+        </label>
+        <label>
+            <input type="radio" name="mode" value="both" checked onchange="updateMode()" />
+            Cả đăng ký + nạp (A → B)
+        </label>
+    </div>
+
+    <div class="grid">
+        <div id="blockA" class="acc-block">
+            <h3>A — Tổng đăng ký (nhập)</h3>
+            <div class="count-row">
+                <label>Số nhập:</label>
+                <input type="number" id="countA" class="count-input" min="0" value="0" oninput="updateCalcPreview()" />
+                <span class="gap-badge">Chuẩn: 1p30s (90s)</span>
+            </div>
+        </div>
+
+        <div id="blockB" class="acc-block">
+            <h3>B — Nạp (nhập / trừ)</h3>
+            <div class="count-row">
+                <label>Số nhập:</label>
+                <input type="number" id="countB" class="count-input" min="0" value="0" oninput="updateCalcPreview()" />
+                <span class="gap-badge">Chuẩn: 7 phút (420s)</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="calcPreview" class="calc-preview hidden"></div>
+
+    <div class="count-row" style="margin-bottom: 16px;">
+        <label>Số luồng:</label>
+        <input type="number" id="threadCount" class="count-input" min="1" value="1" oninput="updateCalcPreview()" />
+        <span class="gap-badge">GAP hiệu lực = GAP ÷ luồng (2 luồng: 200s → 100s)</span>
+    </div>
+
+    <div class="time-row">
+        <div class="time-field">
+            <span>Bắt đầu (24h)</span>
+            <div class="time-picker">
+                <select id="startH" aria-label="Giờ bắt đầu"></select>
+                <span class="sep">:</span>
+                <select id="startM" aria-label="Phút bắt đầu"></select>
+                <span class="sep">:</span>
+                <select id="startS" aria-label="Giây bắt đầu"></select>
+            </div>
+        </div>
+        <div class="time-field">
+            <span>Kết thúc — khung giờ (24h)</span>
+            <div class="time-picker">
+                <select id="endH" aria-label="Giờ kết thúc"></select>
+                <span class="sep">:</span>
+                <select id="endM" aria-label="Phút kết thúc"></select>
+                <span class="sep">:</span>
+                <select id="endS" aria-label="Giây kết thúc"></select>
+            </div>
+        </div>
+    </div>
+    <p class="hint">Timer profile: ĐK <strong>90s</strong>, Nạp <strong>420s</strong> (không đổi). Lịch mở acc: <strong>bước = max(runtime, GAP) ÷ số luồng</strong>. Khung giờ thiếu thì chỉ giảm GAP; thêm luồng để chạy song song nhanh hơn. Chế độ cả 2: ĐK thực = A−B, Nạp thực = B.</p>
+
+    <button class="secondary" onclick="buildTimeline()">Tạo Timeline</button>
+    <p id="timelineError" class="error hidden"></p>
+    <p id="timelineWarn" class="warn hidden"></p>
+
+    <div id="timelineResult" class="hidden">
+        <div class="summary">
+            <div class="summary-item">
+                <strong>Tổng số acc</strong>
+                <span id="statTotalAcc">0</span>
+            </div>
+            <div class="summary-item">
+                <strong>Khung giờ (giây)</strong>
+                <span id="statWindowSec">0</span>
+            </div>
+            <div class="summary-item">
+                <strong>Tổng thời gian phủ (giây)</strong>
+                <span id="statTotalSec">0</span>
+            </div>
+            <div class="summary-item">
+                <strong>Số luồng</strong>
+                <span id="statThreads">1</span>
+            </div>
+            <div class="summary-item">
+                <strong>GAP / hiệu lực</strong>
+                <span id="statGapSec" style="font-size:15px">0</span>
+            </div>
+            <div class="summary-item">
+                <strong>Đăng ký / Nạp</strong>
+                <span id="statCounts">0 / 0</span>
+            </div>
+            <div class="summary-item">
+                <strong>Giờ acc đầu → acc cuối</strong>
+                <span id="statRange" style="font-size:15px">--</span>
+            </div>
+        </div>
+
+        <button type="button" class="toggle-btn" id="btnToggleTable" onclick="toggleTable()">
+            ▶ Xem bảng chi tiết
+        </button>
+
+        <div id="tableSection" class="table-wrap hidden">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Thời gian</th>
+                        <th>Loại</th>
+                        <th>+Giây từ acc trước</th>
+                    </tr>
+                </thead>
+                <tbody id="timelineBody"></tbody>
+            </table>
+        </div>
+
+        <h3 style="margin-top: 20px;">Xuất text</h3>
+        <textarea id="timelineText" class="tall" readonly></textarea>
+    </div>
+</div>
+
+<script>
+    const GAP_DK = 90;    // 1 phút 30 giây
+    const GAP_NAP = 420;  // 7 phút
+
+    function shuffle(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    function getSerialTargetLength(provider) {
+        const p = provider.toLowerCase().trim();
+        if (p.includes("viettel") || p === "vt") return 15;
+        if (p.includes("vina") || p.includes("vinaphone") || p === "vnp") return 14;
+        return null;
+    }
+
+    function padCardSerial(line) {
+        const parts = line.split("\t");
+        if (parts.length < 3) return line;
+
+        const targetLen = getSerialTargetLength(parts[0]);
+        if (targetLen === null) return line;
+
+        const serial = parts[2].trim();
+        if (!/^\d+$/.test(serial) || serial.length >= targetLen) return line;
+
+        parts[2] = serial.padStart(targetLen, "0");
+        return parts.join("\t");
+    }
+
+    function randomize() {
+        const data = document.getElementById("input").value;
+        const numbers = data.split("\n")
+            .map(x => x.trim())
+            .filter(Boolean)
+            .map(padCardSerial);
+        document.getElementById("output").value = shuffle(numbers).join("\n");
+    }
+
+    function getMode() {
+        return document.querySelector('input[name="mode"]:checked').value;
+    }
+
+    function updateMode() {
+        const mode = getMode();
+        document.getElementById("blockA").classList.toggle("hidden", mode === "deposit");
+        document.getElementById("blockB").classList.toggle("hidden", mode === "register");
+        updateCalcPreview();
+    }
+
+    function getRawCounts() {
+        return {
+            rawA: Math.max(0, parseInt(document.getElementById("countA").value, 10) || 0),
+            rawB: Math.max(0, parseInt(document.getElementById("countB").value, 10) || 0)
+        };
+    }
+
+    function getThreads() {
+        return Math.max(1, parseInt(document.getElementById("threadCount").value, 10) || 1);
+    }
+
+    function resolveCounts(mode, rawA, rawB) {
+        if (mode === "register") {
+            return { countA: rawA, countB: 0, rawA, rawB: 0 };
+        }
+        if (mode === "deposit") {
+            return { countA: 0, countB: rawB, rawA: 0, rawB };
+        }
+
+        // Cả 2: A = tổng nhập, B = nạp (trừ khỏi đăng ký)
+        const countA = Math.max(0, rawA - rawB);
+        const countB = rawB;
+        return { countA, countB, rawA, rawB };
+    }
+
+    function updateCalcPreview() {
+        const mode = getMode();
+        const { rawA, rawB } = getRawCounts();
+        const { countA, countB } = resolveCounts(mode, rawA, rawB);
+        const el = document.getElementById("calcPreview");
+
+        if (mode === "register") {
+            el.innerHTML = rawA > 0
+                ? `Đăng ký thực tế: <strong>${countA}</strong>`
+                : "Nhập số đăng ký.";
+            el.classList.toggle("hidden", rawA <= 0);
+            return;
+        }
+
+        if (mode === "deposit") {
+            el.innerHTML = rawB > 0
+                ? `Nạp thực tế: <strong>${countB}</strong>`
+                : "Nhập số nạp.";
+            el.classList.toggle("hidden", rawB <= 0);
+            return;
+        }
+
+        if (rawA <= 0 && rawB <= 0) {
+            el.classList.add("hidden");
+            return;
+        }
+
+        el.innerHTML = `
+            Nhập A = <strong>${rawA}</strong>, B = <strong>${rawB}</strong><br>
+            → Đăng ký thực = ${rawA} − ${rawB} = <strong>${countA}</strong><br>
+            → Nạp thực = <strong>${countB}</strong> (B)
+        `;
+        el.classList.remove("hidden");
+    }
+
+    function initTimePickers() {
+        fillSelect("startH", 24);
+        fillSelect("startM", 60);
+        fillSelect("startS", 60);
+        fillSelect("endH", 24);
+        fillSelect("endM", 60);
+        fillSelect("endS", 60);
+
+        setTimePicker("start", 9, 30, 0);
+        setTimePicker("end", 19, 0, 0);
+    }
+
+    function fillSelect(id, max) {
+        const sel = document.getElementById(id);
+        sel.innerHTML = "";
+        for (let i = 0; i < max; i++) {
+            const label = String(i).padStart(2, "0");
+            sel.add(new Option(label, i));
+        }
+    }
+
+    function setTimePicker(prefix, h, m, s) {
+        document.getElementById(prefix + "H").value = h;
+        document.getElementById(prefix + "M").value = m;
+        document.getElementById(prefix + "S").value = s;
+    }
+
+    function getPickerSeconds(prefix) {
+        const h = parseInt(document.getElementById(prefix + "H").value, 10);
+        const m = parseInt(document.getElementById(prefix + "M").value, 10);
+        const s = parseInt(document.getElementById(prefix + "S").value, 10);
+        return h * 3600 + m * 60 + s;
+    }
+
+    function timeToSeconds(timeStr) {
+        const parts = timeStr.split(":").map(Number);
+        if (parts.length < 2 || parts.some(isNaN)) return null;
+        return parts[0] * 3600 + parts[1] * 60 + (parts[2] ?? 0);
+    }
+
+    function secondsToTime(totalSec) {
+        const sec = ((totalSec % 86400) + 86400) % 86400;
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        return [h, m, s].map(n => String(n).padStart(2, "0")).join(":");
+    }
+
+    function calcSchedule(countA, countB) {
+        const standardSec = countA * GAP_DK + countB * GAP_NAP;
+        return { standardSec };
+    }
+
+    function runtimeForType(typeKey) {
+        return typeKey === "dk" ? GAP_DK : GAP_NAP;
+    }
+
+    function minTotalTime(countA, countB, threads) {
+        return totalTimeForGap(0, countA, countB, threads);
+    }
+
+    function totalTimeForGap(gap, countA, countB, threads) {
+        const t = Math.max(1, threads);
+        return (countA * Math.max(GAP_DK, gap) + countB * Math.max(GAP_NAP, gap)) / t;
+    }
+
+    function stepSecForPrev(prevTypeKey, gap, threads) {
+        return Math.max(runtimeForType(prevTypeKey), gap) / Math.max(1, threads);
+    }
+
+    function effectiveGap(gap, threads) {
+        return gap / Math.max(1, threads);
+    }
+
+    function makeGapResult(gap, countA, countB, threads, gapReduced) {
+        return {
+            gap,
+            totalSec: totalTimeForGap(gap, countA, countB, threads),
+            gapReduced
+        };
+    }
+
+    function solveGap(windowSec, countA, countB, threads) {
+        const minTotal = minTotalTime(countA, countB, threads);
+        const totalAcc = countA + countB;
+        const standardFull = countA * GAP_DK + countB * GAP_NAP;
+
+        if (totalAcc === 0) {
+            return { gap: 0, totalSec: 0, gapReduced: false };
+        }
+
+        if (windowSec < minTotal) {
+            return {
+                gap: null,
+                totalSec: minTotal,
+                gapReduced: false,
+                error: true,
+                needThreads: Math.ceil(standardFull / windowSec)
+            };
+        }
+
+        if (windowSec <= minTotal) {
+            return makeGapResult(0, countA, countB, threads, windowSec < standardFull);
+        }
+
+        const scaledWindow = windowSec * threads;
+
+        if (countA > 0 && countB > 0) {
+            const gapMid = (scaledWindow - countB * GAP_NAP) / countA;
+            if (gapMid > GAP_DK && gapMid <= GAP_NAP) {
+                return makeGapResult(gapMid, countA, countB, threads, gapMid < GAP_DK);
+            }
+        }
+
+        const maxRuntime = countB > 0 ? GAP_NAP : GAP_DK;
+        const gapHigh = scaledWindow / totalAcc;
+        if (gapHigh > maxRuntime) {
+            return makeGapResult(gapHigh, countA, countB, threads, false);
+        }
+
+        if (countA === 0 && countB > 0) {
+            const gap = scaledWindow / countB;
+            return makeGapResult(gap > GAP_NAP ? gap : GAP_NAP, countA, countB, threads, gap < GAP_NAP);
+        }
+
+        if (countB === 0 && countA > 0) {
+            const gap = scaledWindow / countA;
+            return makeGapResult(gap > GAP_DK ? gap : GAP_DK, countA, countB, threads, gap < GAP_DK);
+        }
+
+        let lo = 0;
+        let hi = scaledWindow;
+        for (let i = 0; i < 80; i++) {
+            const mid = (lo + hi) / 2;
+            if (totalTimeForGap(mid, countA, countB, threads) < windowSec) lo = mid;
+            else hi = mid;
+        }
+        return makeGapResult(lo, countA, countB, threads, lo < GAP_DK);
+    }
+
+    function formatGap(sec) {
+        if (Number.isInteger(sec)) return String(sec);
+        return sec.toFixed(2);
+    }
+
+    function toggleTable() {
+        const section = document.getElementById("tableSection");
+        const btn = document.getElementById("btnToggleTable");
+        const show = section.classList.contains("hidden");
+        section.classList.toggle("hidden", !show);
+        btn.textContent = show ? "▼ Ẩn bảng chi tiết" : "▶ Xem bảng chi tiết";
+    }
+
+    function resetTableView() {
+        document.getElementById("tableSection").classList.add("hidden");
+        document.getElementById("btnToggleTable").textContent = "▶ Xem bảng chi tiết";
+    }
+
+    function buildSlots(mode, countA, countB) {
+        const list = [];
+
+        function addBatch(count, type, typeKey) {
+            for (let i = 0; i < count; i++) {
+                list.push({ type, typeKey, no: i + 1 });
+            }
+        }
+
+        if (mode === "register" || mode === "both") {
+            addBatch(countA, "Đăng ký", "dk");
+        }
+        if (mode === "deposit" || mode === "both") {
+            addBatch(countB, "Nạp", "nap");
+        }
+
+        return list;
+    }
+
+    function showError(msg) {
+        document.getElementById("timelineError").textContent = msg;
+        document.getElementById("timelineError").classList.remove("hidden");
+        document.getElementById("timelineResult").classList.add("hidden");
+        document.getElementById("timelineWarn").classList.add("hidden");
+    }
+
+    function clearError() {
+        document.getElementById("timelineError").classList.add("hidden");
+    }
+
+    function buildTimeline() {
+        clearError();
+
+        const mode = getMode();
+        const startSec = getPickerSeconds("start");
+        const endSec = getPickerSeconds("end");
+
+        if (isNaN(startSec) || isNaN(endSec)) {
+            showError("Giờ không hợp lệ.");
+            return;
+        }
+
+        let windowSec = endSec - startSec;
+        if (windowSec <= 0) windowSec += 86400;
+
+        const { rawA, rawB } = getRawCounts();
+        const { countA, countB } = resolveCounts(mode, rawA, rawB);
+
+        const slots = buildSlots(mode, countA, countB);
+        const totalAcc = slots.length;
+
+        if (totalAcc === 0) {
+            showError("Nhập số lượng — ví dụ A=105, B=35.");
+            return;
+        }
+
+        const { standardSec } = calcSchedule(countA, countB);
+        if (standardSec <= 0 && totalAcc > 0) {
+            showError("Tổng thời gian chuẩn bằng 0.");
+            return;
+        }
+
+        const threads = getThreads();
+        const standardFull = countA * GAP_DK + countB * GAP_NAP;
+        const { gap, totalSec, error, needThreads } = solveGap(windowSec, countA, countB, threads);
+        const gapReduced = windowSec < standardFull;
+
+        if (error || gap === null) {
+            const need = needThreads || Math.ceil((countA * GAP_DK + countB * GAP_NAP) / windowSec);
+            showError(
+                `Khung giờ không đủ (cần tối thiểu ${formatGap(minTotalTime(countA, countB, threads))}s với ${threads} luồng). ` +
+                `Thử tăng số luồng lên ~${need} hoặc mở rộng khung giờ. Runtime ĐK/Nạp vẫn 90s/420s.`
+            );
+            return;
+        }
+
+        const effGap = effectiveGap(gap, threads);
+
+        const tbody = document.getElementById("timelineBody");
+        tbody.innerHTML = "";
+
+        const lines = [];
+        lines.push(`Tổng số acc: ${totalAcc}`);
+        if (mode === "both") {
+            lines.push(`Nhập A/B: ${rawA} / ${rawB}`);
+        }
+        lines.push(`Đăng ký thực: ${countA} | Nạp thực: ${countB}`);
+        lines.push(`Số luồng: ${threads} | Runtime cố định: ĐK ${GAP_DK}s, Nạp ${GAP_NAP}s`);
+        lines.push(`Khung giờ: ${windowSec} giây (${formatDuration(windowSec)})`);
+        lines.push(`Công thức: T = (${countA}×max(90,GAP) + ${countB}×max(420,GAP)) ÷ ${threads}`);
+        lines.push(`GAP: ${formatGap(gap)}s → hiệu lực ${formatGap(effGap)}s/luồng`);
+        lines.push(`Tổng thời gian phủ: ${formatGap(totalSec)} giây`);
+        lines.push("");
+        lines.push("STT\tThời gian\tLoại\t+Cách acc trước (giây)");
+
+        let firstTime = "";
+        let lastTime = "";
+        let currentSec = startSec;
+
+        slots.forEach((item, index) => {
+            let stepSec = 0;
+            if (index > 0) {
+                const prev = slots[index - 1];
+                stepSec = stepSecForPrev(prev.typeKey, gap, threads);
+                currentSec += Math.round(stepSec);
+            }
+
+            const timeLabel = secondsToTime(currentSec);
+            const stepLabel = index === 0 ? "—" : formatGap(stepSec);
+
+            if (index === 0) firstTime = timeLabel;
+            lastTime = timeLabel;
+
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+                <td>${index + 1}</td>
+                <td>${timeLabel}</td>
+                <td class="tag-${item.typeKey}">${item.type}</td>
+                <td>${stepLabel}</td>
+            `;
+            tbody.appendChild(tr);
+            lines.push(`${index + 1}\t${timeLabel}\t${item.type}\t${stepLabel}`);
+        });
+
+        document.getElementById("statTotalAcc").textContent = totalAcc;
+        document.getElementById("statWindowSec").textContent = windowSec;
+        document.getElementById("statTotalSec").textContent = formatGap(totalSec);
+        document.getElementById("statThreads").textContent = threads;
+        document.getElementById("statGapSec").textContent = `${formatGap(gap)} / ${formatGap(effGap)}`;
+        document.getElementById("statCounts").textContent = `${countA} / ${countB}`;
+        document.getElementById("statRange").textContent = `${firstTime} → ${lastTime}`;
+        document.getElementById("timelineText").value = lines.join("\n");
+        resetTableView();
+        document.getElementById("timelineResult").classList.remove("hidden");
+
+        const warnEl = document.getElementById("timelineWarn");
+        const warns = [];
+        if (gapReduced) {
+            warns.push(
+                `Khung giờ thiếu — đã giảm GAP xuống ${formatGap(gap)}s (hiệu lực ${formatGap(effGap)}s với ${threads} luồng). Runtime ĐK ${GAP_DK}s, Nạp ${GAP_NAP}s không đổi.`
+            );
+        }
+        if (Math.abs(totalSec - windowSec) > 1) {
+            warns.push(`Tổng phủ ${formatGap(totalSec)}s, lệch ${formatGap(Math.abs(totalSec - windowSec))}s so với khung giờ (do làm tròn từng bước).`);
+        }
+        if (warns.length) {
+            warnEl.textContent = warns.join(" ");
+            warnEl.classList.remove("hidden");
+        } else {
+            warnEl.classList.add("hidden");
+        }
+    }
+
+    function formatDuration(sec) {
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        const parts = [];
+        if (h) parts.push(`${h}h`);
+        if (m) parts.push(`${m}p`);
+        if (s || parts.length === 0) parts.push(`${s}s`);
+        return parts.join(" ");
+    }
+
+    initTimePickers();
+    updateMode();
+</script>
+
+</body>
+</html>
