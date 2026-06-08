@@ -89,6 +89,12 @@
             font-weight: bold;
         }
 
+        input.runtime-input {
+            width: 110px;
+            font-size: 14px;
+            font-family: Consolas, monospace;
+        }
+
         button {
             margin-top: 20px;
             padding: 12px 20px;
@@ -273,7 +279,11 @@
             <div class="count-row">
                 <label>Số nhập:</label>
                 <input type="number" id="countA" class="count-input" min="0" value="0" oninput="updateCalcPreview()" />
-                <span class="gap-badge">Chuẩn: 1p30s (90s)</span>
+            </div>
+            <div class="count-row">
+                <label>Runtime:</label>
+                <input type="text" id="runtimeA" class="runtime-input" value="1m 30s" oninput="updateCalcPreview()" placeholder="1m 30s" />
+                <span class="gap-badge" id="runtimeALabel">= 90s</span>
             </div>
         </div>
 
@@ -282,7 +292,11 @@
             <div class="count-row">
                 <label>Số nhập:</label>
                 <input type="number" id="countB" class="count-input" min="0" value="0" oninput="updateCalcPreview()" />
-                <span class="gap-badge">Chuẩn: 7 phút (420s)</span>
+            </div>
+            <div class="count-row">
+                <label>Runtime:</label>
+                <input type="text" id="runtimeB" class="runtime-input" value="7m" oninput="updateCalcPreview()" placeholder="7m" />
+                <span class="gap-badge" id="runtimeBLabel">= 420s</span>
             </div>
         </div>
     </div>
@@ -317,7 +331,7 @@
             </div>
         </div>
     </div>
-    <p class="hint">Timer profile: ĐK <strong>90s</strong>, Nạp <strong>420s</strong> (không đổi). Lịch mở acc: <strong>bước = max(runtime, GAP) ÷ số luồng</strong>. Khung giờ thiếu thì chỉ giảm GAP; thêm luồng để chạy song song nhanh hơn. Chế độ cả 2: ĐK thực = A−B, Nạp thực = B.</p>
+    <p class="hint">Timer đếm từ lúc <strong>mở profile</strong>. Mỗi acc chiếm <strong>max(runtime, GAP)</strong> — ĐK 90s + GAP 300s → chờ 300s; Nạp 420s + GAP 300s → xong 420s mở ngay. <strong>T = Σ max(runtime, GAP) ÷ luồng</strong>. Tool giải GAP cho T = khung giờ.</p>
 
     <button class="secondary" onclick="buildTimeline()">Tạo Timeline</button>
     <p id="timelineError" class="error hidden"></p>
@@ -350,7 +364,7 @@
                 <span id="statCounts">0 / 0</span>
             </div>
             <div class="summary-item">
-                <strong>Giờ acc đầu → acc cuối</strong>
+                <strong>Mở đầu → kết thúc profile cuối</strong>
                 <span id="statRange" style="font-size:15px">--</span>
             </div>
         </div>
@@ -366,7 +380,7 @@
                         <th>#</th>
                         <th>Thời gian</th>
                         <th>Loại</th>
-                        <th>+Giây từ acc trước</th>
+                        <th>Chiếm (max runtime,GAP)</th>
                     </tr>
                 </thead>
                 <tbody id="timelineBody"></tbody>
@@ -379,9 +393,6 @@
 </div>
 
 <script>
-    const GAP_DK = 90;    // 1 phút 30 giây
-    const GAP_NAP = 420;  // 7 phút
-
     function shuffle(array) {
         for (let i = array.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
@@ -442,6 +453,52 @@
         return Math.max(1, parseInt(document.getElementById("threadCount").value, 10) || 1);
     }
 
+    function parseDuration(str) {
+        const raw = String(str || "").trim().toLowerCase();
+        if (!raw) return null;
+
+        if (/^\d+(\.\d+)?$/.test(raw)) {
+            return parseFloat(raw);
+        }
+
+        let total = 0;
+        let matched = false;
+        const re = /(\d+(?:\.\d+)?)\s*(h|g|giờ|gio|hour|hr|p|ph|phút|phut|min|m|minute|s|giây|giay|sec|second)/gi;
+        let m;
+        while ((m = re.exec(raw)) !== null) {
+            matched = true;
+            const val = parseFloat(m[1]);
+            const unit = m[2];
+            if (/^h|g|giờ|gio|hour|hr/.test(unit)) total += val * 3600;
+            else if (/^p|ph|phút|phut|min|m|minute/.test(unit)) total += val * 60;
+            else total += val;
+        }
+
+        return matched && total > 0 ? total : null;
+    }
+
+    function getRuntimes(mode) {
+        const dk = mode === "deposit" ? 0 : parseDuration(document.getElementById("runtimeA").value);
+        const nap = mode === "register" ? 0 : parseDuration(document.getElementById("runtimeB").value);
+        return { dk, nap };
+    }
+
+    function formatDurationShort(sec) {
+        if (sec == null || isNaN(sec)) return "—";
+        const s = Math.round(sec);
+        if (s >= 3600 && s % 3600 === 0) return `${s / 3600}h`;
+        if (s >= 60 && s % 60 === 0) return `${s / 60}m`;
+        return `${s}s`;
+    }
+
+    function updateRuntimeLabels(mode) {
+        const { dk, nap } = getRuntimes(mode);
+        const elA = document.getElementById("runtimeALabel");
+        const elB = document.getElementById("runtimeBLabel");
+        if (elA) elA.textContent = dk != null ? `= ${formatGap(dk)}s` : "không hợp lệ";
+        if (elB) elB.textContent = nap != null ? `= ${formatGap(nap)}s` : "không hợp lệ";
+    }
+
     function resolveCounts(mode, rawA, rawB) {
         if (mode === "register") {
             return { countA: rawA, countB: 0, rawA, rawB: 0 };
@@ -458,6 +515,7 @@
 
     function updateCalcPreview() {
         const mode = getMode();
+        updateRuntimeLabels(mode);
         const { rawA, rawB } = getRawCounts();
         const { countA, countB } = resolveCounts(mode, rawA, rawB);
         const el = document.getElementById("calcPreview");
@@ -483,21 +541,42 @@
             return;
         }
 
-        el.innerHTML = `
+        const runtimes = getRuntimes(mode);
+        const threads = getThreads();
+        let windowSec = getPickerSeconds("end") - getPickerSeconds("start");
+        if (windowSec <= 0) windowSec += 86400;
+
+        let preview = `
             Nhập A = <strong>${rawA}</strong>, B = <strong>${rawB}</strong><br>
             → Đăng ký thực = ${rawA} − ${rawB} = <strong>${countA}</strong><br>
             → Nạp thực = <strong>${countB}</strong> (B)
         `;
+
+        if (runtimes.dk != null && runtimes.nap != null && (countA > 0 || countB > 0)) {
+            const solved = solveGap(windowSec, countA, countB, threads, runtimes);
+            if (solved.error) {
+                preview += `<br><span style="color:#856404">Khung giờ thiếu (tối thiểu ${formatGap(solved.minTotal)}s). Cần ~${solved.needThreads} luồng.</span>`;
+            } else if (solved.gap != null) {
+                preview += `<br>${buildFormulaPreview(countA, countB, solved.gap, runtimes, windowSec, threads)}`;
+            }
+        }
+
+        el.innerHTML = preview;
         el.classList.remove("hidden");
     }
 
     function initTimePickers() {
+        const ids = ["startH", "startM", "startS", "endH", "endM", "endS"];
         fillSelect("startH", 24);
         fillSelect("startM", 60);
         fillSelect("startS", 60);
         fillSelect("endH", 24);
         fillSelect("endM", 60);
         fillSelect("endS", 60);
+
+        ids.forEach(id => {
+            document.getElementById(id).addEventListener("change", updateCalcPreview);
+        });
 
         setTimePicker("start", 9, 30, 0);
         setTimePicker("end", 19, 0, 0);
@@ -539,96 +618,119 @@
         return [h, m, s].map(n => String(n).padStart(2, "0")).join(":");
     }
 
-    function calcSchedule(countA, countB) {
-        const standardSec = countA * GAP_DK + countB * GAP_NAP;
-        return { standardSec };
+    function runtimeForType(typeKey, runtimes) {
+        return typeKey === "dk" ? runtimes.dk : runtimes.nap;
     }
 
-    function runtimeForType(typeKey) {
-        return typeKey === "dk" ? GAP_DK : GAP_NAP;
+    function slotSec(runtime, gap) {
+        return Math.max(runtime, gap);
     }
 
-    function minTotalTime(countA, countB, threads) {
-        return totalTimeForGap(0, countA, countB, threads);
+    function slotSecForType(typeKey, gap, runtimes) {
+        return slotSec(runtimeForType(typeKey, runtimes), gap);
     }
 
-    function totalTimeForGap(gap, countA, countB, threads) {
+    function minTotalTime(countA, countB, threads, runtimes) {
+        return totalTimeForGap(0, countA, countB, threads, runtimes);
+    }
+
+    function rawRuntimeTotal(countA, countB, runtimes) {
+        return countA * runtimes.dk + countB * runtimes.nap;
+    }
+
+    function totalTimeForGap(gap, countA, countB, threads, runtimes) {
         const t = Math.max(1, threads);
-        return (countA * Math.max(GAP_DK, gap) + countB * Math.max(GAP_NAP, gap)) / t;
+        const raw = countA * slotSec(runtimes.dk, gap) + countB * slotSec(runtimes.nap, gap);
+        return raw / t;
     }
 
-    function stepSecForPrev(prevTypeKey, gap, threads) {
-        return Math.max(runtimeForType(prevTypeKey), gap) / Math.max(1, threads);
+    function stepSecForPrev(prevTypeKey, gap, threads, runtimes) {
+        return slotSecForType(prevTypeKey, gap, runtimes) / Math.max(1, threads);
     }
 
     function effectiveGap(gap, threads) {
         return gap / Math.max(1, threads);
     }
 
-    function makeGapResult(gap, countA, countB, threads, gapReduced) {
-        return {
-            gap,
-            totalSec: totalTimeForGap(gap, countA, countB, threads),
-            gapReduced
-        };
+    function describeSlot(typeKey, gap, runtimes) {
+        const rt = runtimeForType(typeKey, runtimes);
+        const sec = slotSec(rt, gap);
+        if (sec === rt && rt > gap) return `${formatGap(sec)} (runtime)`;
+        if (sec === gap && gap > rt) return `${formatGap(sec)} (GAP)`;
+        return `${formatGap(sec)}`;
     }
 
-    function solveGap(windowSec, countA, countB, threads) {
-        const minTotal = minTotalTime(countA, countB, threads);
+    function solveGap(windowSec, countA, countB, threads, runtimes) {
         const totalAcc = countA + countB;
-        const standardFull = countA * GAP_DK + countB * GAP_NAP;
+        const minTotal = minTotalTime(countA, countB, threads, runtimes);
+        const rawMin = rawRuntimeTotal(countA, countB, runtimes);
 
         if (totalAcc === 0) {
-            return { gap: 0, totalSec: 0, gapReduced: false };
+            return { gap: 0, totalSec: 0 };
         }
 
         if (windowSec < minTotal) {
             return {
                 gap: null,
                 totalSec: minTotal,
-                gapReduced: false,
                 error: true,
-                needThreads: Math.ceil(standardFull / windowSec)
+                minTotal,
+                needThreads: Math.ceil(rawMin / windowSec)
             };
         }
 
-        if (windowSec <= minTotal) {
-            return makeGapResult(0, countA, countB, threads, windowSec < standardFull);
-        }
-
-        const scaledWindow = windowSec * threads;
+        const target = windowSec * Math.max(1, threads);
+        const { dk: rDk, nap: rNap } = runtimes;
 
         if (countA > 0 && countB > 0) {
-            const gapMid = (scaledWindow - countB * GAP_NAP) / countA;
-            if (gapMid > GAP_DK && gapMid <= GAP_NAP) {
-                return makeGapResult(gapMid, countA, countB, threads, gapMid < GAP_DK);
+            const gapMid = (target - countB * rNap) / countA;
+            if (gapMid >= rDk && gapMid <= rNap) {
+                return { gap: gapMid, totalSec: windowSec };
             }
         }
 
-        const maxRuntime = countB > 0 ? GAP_NAP : GAP_DK;
-        const gapHigh = scaledWindow / totalAcc;
+        const maxRuntime = countB > 0 ? rNap : rDk;
+        const gapHigh = target / totalAcc;
         if (gapHigh > maxRuntime) {
-            return makeGapResult(gapHigh, countA, countB, threads, false);
+            return { gap: gapHigh, totalSec: windowSec };
         }
 
         if (countA === 0 && countB > 0) {
-            const gap = scaledWindow / countB;
-            return makeGapResult(gap > GAP_NAP ? gap : GAP_NAP, countA, countB, threads, gap < GAP_NAP);
+            const gap = target / countB;
+            return { gap: Math.max(gap, rNap), totalSec: windowSec };
         }
 
         if (countB === 0 && countA > 0) {
-            const gap = scaledWindow / countA;
-            return makeGapResult(gap > GAP_DK ? gap : GAP_DK, countA, countB, threads, gap < GAP_DK);
+            const gap = target / countA;
+            return { gap: Math.max(gap, rDk), totalSec: windowSec };
         }
 
         let lo = 0;
-        let hi = scaledWindow;
+        let hi = target;
         for (let i = 0; i < 80; i++) {
             const mid = (lo + hi) / 2;
-            if (totalTimeForGap(mid, countA, countB, threads) < windowSec) lo = mid;
+            if (totalTimeForGap(mid, countA, countB, threads, runtimes) < windowSec) lo = mid;
             else hi = mid;
         }
-        return makeGapResult(lo, countA, countB, threads, lo < GAP_DK);
+        return { gap: lo, totalSec: windowSec };
+    }
+
+    function buildFormulaPreview(countA, countB, gap, runtimes, windowSec, threads) {
+        const rDk = runtimes.dk;
+        const rNap = runtimes.nap;
+        const dkSlot = slotSec(rDk, gap);
+        const napSlot = slotSec(rNap, gap);
+        const total = countA * dkSlot + countB * napSlot;
+        let html = `T = ${countA}×max(${formatGap(rDk)}, GAP) + ${countB}×max(${formatGap(rNap)}, GAP)`;
+        if (threads > 1) html += ` ÷ ${threads}`;
+        html += `<br>→ ${countA}×${formatGap(dkSlot)} + ${countB}×${formatGap(napSlot)} = <strong>${formatGap(total)}s</strong>`;
+        if (threads > 1) html += ` → <strong>${formatGap(total / threads)}s</strong> (1 luồng)`;
+        if (gap != null) {
+            html += `<br>GAP = <strong>${formatGap(gap)}s</strong>`;
+            if (countA > 0 && gap > rDk) html += ` — ĐK chờ GAP (${formatGap(rDk)}s &lt; GAP)`;
+            if (countB > 0 && gap < rNap) html += ` — Nạp xong mở ngay (${formatGap(rNap)}s &gt; GAP)`;
+        }
+        return html;
     }
 
     function formatGap(sec) {
@@ -705,27 +807,33 @@
             return;
         }
 
-        const { standardSec } = calcSchedule(countA, countB);
-        if (standardSec <= 0 && totalAcc > 0) {
-            showError("Tổng thời gian chuẩn bằng 0.");
+        const runtimes = getRuntimes(mode);
+        if (mode !== "deposit" && (runtimes.dk == null || runtimes.dk <= 0)) {
+            showError("Runtime đăng ký không hợp lệ. Ví dụ: 1m 30s, 90s.");
+            return;
+        }
+        if (mode !== "register" && (runtimes.nap == null || runtimes.nap <= 0)) {
+            showError("Runtime nạp không hợp lệ. Ví dụ: 7m, 420s.");
             return;
         }
 
         const threads = getThreads();
-        const standardFull = countA * GAP_DK + countB * GAP_NAP;
-        const { gap, totalSec, error, needThreads } = solveGap(windowSec, countA, countB, threads);
-        const gapReduced = windowSec < standardFull;
+        const minTotal = minTotalTime(countA, countB, threads, runtimes);
+        const solved = solveGap(windowSec, countA, countB, threads, runtimes);
 
-        if (error || gap === null) {
-            const need = needThreads || Math.ceil((countA * GAP_DK + countB * GAP_NAP) / windowSec);
+        if (solved.error || solved.gap === null) {
+            const need = solved.needThreads || Math.ceil(rawRuntimeTotal(countA, countB, runtimes) / windowSec);
             showError(
-                `Khung giờ không đủ (cần tối thiểu ${formatGap(minTotalTime(countA, countB, threads))}s với ${threads} luồng). ` +
-                `Thử tăng số luồng lên ~${need} hoặc mở rộng khung giờ. Runtime ĐK/Nạp vẫn 90s/420s.`
+                `Khung giờ không đủ: cần tối thiểu ${formatGap(minTotal)}s (GAP=0, chỉ runtime). ` +
+                `Thử tăng luồng lên ~${need} hoặc mở rộng khung giờ.`
             );
             return;
         }
 
+        const { gap, totalSec } = solved;
         const effGap = effectiveGap(gap, threads);
+        const dkSlot = slotSec(runtimes.dk, gap);
+        const napSlot = slotSec(runtimes.nap, gap);
 
         const tbody = document.getElementById("timelineBody");
         tbody.innerHTML = "";
@@ -736,41 +844,42 @@
             lines.push(`Nhập A/B: ${rawA} / ${rawB}`);
         }
         lines.push(`Đăng ký thực: ${countA} | Nạp thực: ${countB}`);
-        lines.push(`Số luồng: ${threads} | Runtime cố định: ĐK ${GAP_DK}s, Nạp ${GAP_NAP}s`);
+        lines.push(`Số luồng: ${threads} | Runtime: ĐK ${formatGap(runtimes.dk)}s, Nạp ${formatGap(runtimes.nap)}s`);
         lines.push(`Khung giờ: ${windowSec} giây (${formatDuration(windowSec)})`);
-        lines.push(`Công thức: T = (${countA}×max(90,GAP) + ${countB}×max(420,GAP)) ÷ ${threads}`);
+        lines.push(`Công thức: T = ${countA}×max(${formatGap(runtimes.dk)},GAP) + ${countB}×max(${formatGap(runtimes.nap)},GAP)${threads > 1 ? ` ÷ ${threads}` : ""}`);
+        lines.push(`→ ${countA}×${formatGap(dkSlot)} + ${countB}×${formatGap(napSlot)} = ${formatGap(totalSec * threads)}s ÷ ${threads} = ${formatGap(totalSec)}s`);
         lines.push(`GAP: ${formatGap(gap)}s → hiệu lực ${formatGap(effGap)}s/luồng`);
         lines.push(`Tổng thời gian phủ: ${formatGap(totalSec)} giây`);
         lines.push("");
-        lines.push("STT\tThời gian\tLoại\t+Cách acc trước (giây)");
+        lines.push("STT\tMở profile\tLoại\tChiếm (max runtime,GAP)");
 
         let firstTime = "";
-        let lastTime = "";
+        let endTime = "";
         let currentSec = startSec;
 
         slots.forEach((item, index) => {
-            let stepSec = 0;
             if (index > 0) {
                 const prev = slots[index - 1];
-                stepSec = stepSecForPrev(prev.typeKey, gap, threads);
-                currentSec += Math.round(stepSec);
+                currentSec += stepSecForPrev(prev.typeKey, gap, threads, runtimes);
             }
 
-            const timeLabel = secondsToTime(currentSec);
-            const stepLabel = index === 0 ? "—" : formatGap(stepSec);
+            const occupySec = slotSecForType(item.typeKey, gap, runtimes) / Math.max(1, threads);
+            const timeLabel = secondsToTime(Math.round(currentSec));
+            const occupyLabel = describeSlot(item.typeKey, gap, runtimes);
+            const endSec = currentSec + occupySec;
 
             if (index === 0) firstTime = timeLabel;
-            lastTime = timeLabel;
+            if (index === slots.length - 1) endTime = secondsToTime(Math.round(endSec));
 
             const tr = document.createElement("tr");
             tr.innerHTML = `
                 <td>${index + 1}</td>
                 <td>${timeLabel}</td>
                 <td class="tag-${item.typeKey}">${item.type}</td>
-                <td>${stepLabel}</td>
+                <td>${occupyLabel}</td>
             `;
             tbody.appendChild(tr);
-            lines.push(`${index + 1}\t${timeLabel}\t${item.type}\t${stepLabel}`);
+            lines.push(`${index + 1}\t${timeLabel}\t${item.type}\t${occupyLabel}`);
         });
 
         document.getElementById("statTotalAcc").textContent = totalAcc;
@@ -779,20 +888,21 @@
         document.getElementById("statThreads").textContent = threads;
         document.getElementById("statGapSec").textContent = `${formatGap(gap)} / ${formatGap(effGap)}`;
         document.getElementById("statCounts").textContent = `${countA} / ${countB}`;
-        document.getElementById("statRange").textContent = `${firstTime} → ${lastTime}`;
+        document.getElementById("statRange").textContent = `${firstTime} → ${endTime}`;
         document.getElementById("timelineText").value = lines.join("\n");
         resetTableView();
         document.getElementById("timelineResult").classList.remove("hidden");
 
         const warnEl = document.getElementById("timelineWarn");
         const warns = [];
-        if (gapReduced) {
-            warns.push(
-                `Khung giờ thiếu — đã giảm GAP xuống ${formatGap(gap)}s (hiệu lực ${formatGap(effGap)}s với ${threads} luồng). Runtime ĐK ${GAP_DK}s, Nạp ${GAP_NAP}s không đổi.`
-            );
+        if (countA > 0 && gap > runtimes.dk) {
+            warns.push(`Đăng ký chờ GAP ${formatGap(gap)}s (runtime chỉ ${formatGap(runtimes.dk)}s).`);
+        }
+        if (countB > 0 && gap < runtimes.nap) {
+            warns.push(`Nạp xong mở ngay (runtime ${formatGap(runtimes.nap)}s > GAP ${formatGap(gap)}s).`);
         }
         if (Math.abs(totalSec - windowSec) > 1) {
-            warns.push(`Tổng phủ ${formatGap(totalSec)}s, lệch ${formatGap(Math.abs(totalSec - windowSec))}s so với khung giờ (do làm tròn từng bước).`);
+            warns.push(`Tổng phủ ${formatGap(totalSec)}s, lệch ${formatGap(Math.abs(totalSec - windowSec))}s so với khung giờ (do làm tròn).`);
         }
         if (warns.length) {
             warnEl.textContent = warns.join(" ");
