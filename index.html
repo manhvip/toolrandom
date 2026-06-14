@@ -24,6 +24,48 @@
         h2 { margin-bottom: 20px; }
         h3 { margin: 0 0 10px; font-size: 16px; }
 
+        .page-title {
+            max-width: 960px;
+            margin: 0 auto 20px;
+            text-align: center;
+            color: #333;
+        }
+
+        .feature-box { padding: 0; overflow: hidden; }
+
+        .feature-header {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 16px 20px;
+            margin: 0;
+            border: none;
+            background: white;
+            font-size: 18px;
+            font-weight: bold;
+            text-align: left;
+            cursor: pointer;
+            color: #333;
+            border-radius: 10px;
+        }
+
+        .feature-header:hover { background: #f8f9fa; }
+        .feature-header.open { border-radius: 10px 10px 0 0; }
+
+        .feature-arrow {
+            font-size: 12px;
+            color: #007bff;
+            width: 14px;
+            flex-shrink: 0;
+        }
+
+        .feature-body {
+            padding: 0 20px 20px;
+        }
+
+        .feature-body > h2 { display: none; }
+
         .grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
@@ -240,8 +282,38 @@
 </head>
 <body>
 
-<div class="box">
-    <h2>Random Danh Sách Số</h2>
+<h1 class="page-title">Random & Timeline Tool</h1>
+
+<div class="box feature-box">
+    <button type="button" class="feature-header" onclick="toggleFeature(this)" aria-expanded="false">
+        <span class="feature-arrow">▶</span>
+        <span>Gộp Nhóm Đăng Ký + Nạp</span>
+    </button>
+    <div class="feature-body hidden">
+    <p class="hint">Nhóm 1: <code>user	pass	sdt	dang ky</code> — Nhóm 2: <code>user	pass	nap	số tiền</code>. Trùng user → giữ SĐT nhóm 1, đổi thành <code>nap	số tiền</code>. Chỉ xuất danh sách nhóm 1 (đã cập nhật).</p>
+    <div class="grid">
+        <div>
+            <h3>Nhóm 1 — Đăng ký</h3>
+            <textarea id="mergeGroup1" placeholder="huong36blogger	huongblogger201	837210888	dang ky"></textarea>
+        </div>
+        <div>
+            <h3>Nhóm 2 — Nạp</h3>
+            <textarea id="mergeGroup2" placeholder="huong36blogger	huongblogger201	nap	20000"></textarea>
+        </div>
+    </div>
+    <h3 style="margin-top: 16px;">Kết quả gộp</h3>
+    <textarea id="mergeOutput" class="tall" readonly style="margin-top: 8px;"></textarea>
+    <button class="secondary" onclick="mergeGroups()">Gộp Danh Sách</button>
+    <p id="mergeError" class="error hidden"></p>
+    </div>
+</div>
+
+<div class="box feature-box">
+    <button type="button" class="feature-header" onclick="toggleFeature(this)" aria-expanded="false">
+        <span class="feature-arrow">▶</span>
+        <span>Random Danh Sách Số</span>
+    </button>
+    <div class="feature-body hidden">
     <div class="grid">
         <div>
             <h3>Input</h3>
@@ -253,10 +325,15 @@
         </div>
     </div>
     <button onclick="randomize()">Random Ngay</button>
+    </div>
 </div>
 
-<div class="box">
-    <h2>Timeline Lịch Chạy Acc</h2>
+<div class="box feature-box">
+    <button type="button" class="feature-header" onclick="toggleFeature(this)" aria-expanded="false">
+        <span class="feature-arrow">▶</span>
+        <span>Timeline Lịch Chạy Acc</span>
+    </button>
+    <div class="feature-body hidden">
 
     <div class="mode-group">
         <label>
@@ -390,9 +467,119 @@
         <h3 style="margin-top: 20px;">Xuất text</h3>
         <textarea id="timelineText" class="tall" readonly></textarea>
     </div>
+    </div>
 </div>
 
 <script>
+    function toggleFeature(btn) {
+        const body = btn.nextElementSibling;
+        const opened = body.classList.toggle("hidden") === false;
+        btn.classList.toggle("open", opened);
+        btn.querySelector(".feature-arrow").textContent = opened ? "▼" : "▶";
+        btn.setAttribute("aria-expanded", opened ? "true" : "false");
+    }
+
+    function parseAccLine(line) {
+        const parts = line.split("\t").map(s => s.trim());
+        if (parts.length < 2 || !parts[0]) return null;
+        return parts;
+    }
+
+    function parseGroup1(lines) {
+        const map = new Map();
+        const order = [];
+
+        for (const line of lines) {
+            const parts = parseAccLine(line);
+            if (!parts) continue;
+
+            const key = parts[0].toLowerCase();
+            const entry = {
+                username: parts[0],
+                password: parts[1] || "",
+                phone: parts[2] || "",
+                action: (parts[3] || "dang ky").toLowerCase()
+            };
+
+            if (!map.has(key)) order.push(key);
+            map.set(key, entry);
+        }
+
+        return { map, order };
+    }
+
+    function parseGroup2(lines) {
+        const map = new Map();
+
+        for (const line of lines) {
+            const parts = parseAccLine(line);
+            if (!parts) continue;
+
+            const key = parts[0].toLowerCase();
+            const action = (parts[2] || "").toLowerCase();
+            map.set(key, {
+                username: parts[0],
+                password: parts[1] || "",
+                action: action || "nap",
+                amount: parts[3] || ""
+            });
+        }
+
+        return map;
+    }
+
+    function formatMergedLine(g1, g2) {
+        return [g1.username, g1.password, g1.phone, g2.action, g2.amount].join("\t");
+    }
+
+    function formatGroup1Line(entry) {
+        const cols = [entry.username, entry.password];
+        if (entry.phone) cols.push(entry.phone);
+        cols.push(entry.action || "dang ky");
+        return cols.join("\t");
+    }
+
+    function mergeGroups() {
+        const errEl = document.getElementById("mergeError");
+        errEl.classList.add("hidden");
+
+        const lines1 = document.getElementById("mergeGroup1").value
+            .split("\n").map(x => x.trim()).filter(Boolean);
+        const lines2 = document.getElementById("mergeGroup2").value
+            .split("\n").map(x => x.trim()).filter(Boolean);
+
+        if (!lines1.length) {
+            errEl.textContent = "Nhóm 1 trống — nhập danh sách đăng ký.";
+            errEl.classList.remove("hidden");
+            document.getElementById("mergeOutput").value = "";
+            return;
+        }
+
+        const { map: g1Map, order } = parseGroup1(lines1);
+        const g2Map = parseGroup2(lines2);
+        const result = [];
+        let mergedCount = 0;
+
+        for (const key of order) {
+            const g1 = g1Map.get(key);
+            const g2 = g2Map.get(key);
+
+            if (g2) {
+                result.push(formatMergedLine(g1, g2));
+                mergedCount++;
+            } else {
+                result.push(formatGroup1Line(g1));
+            }
+        }
+
+        document.getElementById("mergeOutput").value = result.join("\n");
+
+        if (lines2.length && mergedCount === 0) {
+            errEl.textContent = "Không có user trùng giữa 2 nhóm.";
+            errEl.classList.remove("hidden");
+        }
+    }
+
     function shuffle(array) {
         for (let i = array.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
