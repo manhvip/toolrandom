@@ -275,6 +275,78 @@
 
         .calc-preview strong { color: #0d6efd; }
 
+        .split-stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 12px 0;
+        }
+
+        .split-stat {
+            font-size: 13px;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-weight: bold;
+        }
+
+        .split-stat.viettel { background: #ffe5e5; color: #c0392b; }
+        .split-stat.vina { background: #e3f2fd; color: #1565c0; }
+        .split-stat.other { background: #f0f0f0; color: #555; }
+        .split-stat.amount { background: #e8f5e9; color: #2e7d32; }
+
+        .denom-group {
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 12px;
+        }
+
+        .denom-group h4 {
+            margin: 0 0 8px;
+            font-size: 15px;
+            color: #333;
+        }
+
+        .denom-group textarea {
+            height: 120px;
+        }
+
+        .split-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .split-group {
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 12px;
+        }
+
+        .split-group-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 8px;
+        }
+
+        .split-group-head h3,
+        .split-group-head h4 {
+            margin: 0;
+            font-size: 15px;
+        }
+
+        button.copy-btn {
+            margin: 0;
+            padding: 6px 14px;
+            font-size: 13px;
+            background: #6c757d;
+        }
+
+        button.copy-btn:hover { background: #545b62; }
+        button.copy-btn.copied { background: #28a745; }
+
         @media (max-width: 700px) {
             .grid { grid-template-columns: 1fr; }
         }
@@ -325,6 +397,65 @@
         </div>
     </div>
     <button onclick="randomize()">Random Ngay</button>
+    </div>
+</div>
+
+<div class="box feature-box">
+    <button type="button" class="feature-header" onclick="toggleFeature(this)" aria-expanded="false">
+        <span class="feature-arrow">▶</span>
+        <span>Tách Thẻ Cào</span>
+    </button>
+    <div class="feature-body hidden">
+    <p class="hint">Mỗi dòng: <code>Nhà mạng&#9;Mệnh giá&#9;Seri&#9;PIN</code> — tự thêm 0 đầu seri nếu thiếu. Kết quả xuất <strong>tab tách cột</strong> — dùng nút <strong>Copy</strong> từng nhóm rồi dán vào Sheet (mỗi thẻ 1 hàng, 4 cột).</p>
+
+    <div class="mode-group">
+        <label>
+            <input type="radio" name="splitMode" value="provider" checked onchange="updateSplitMode()" />
+            Tách theo nhà mạng
+        </label>
+        <label>
+            <input type="radio" name="splitMode" value="denom" onchange="updateSplitMode()" />
+            Tách theo mệnh giá
+        </label>
+    </div>
+
+    <h3>Danh sách thẻ</h3>
+    <textarea id="splitInput" placeholder="Viettel	20000	216321312043485	10011402119209"></textarea>
+
+    <div id="splitProviderResult">
+        <div id="splitProviderStats" class="split-stats"></div>
+        <div class="split-stack">
+            <div class="split-group">
+                <div class="split-group-head">
+                    <h3>Viettel <span id="splitViettelCount" class="gap-badge">0 thẻ</span></h3>
+                    <button type="button" class="copy-btn" onclick="copySplitGroup('splitViettel', this)">Copy</button>
+                </div>
+                <textarea id="splitViettel" readonly></textarea>
+            </div>
+            <div class="split-group">
+                <div class="split-group-head">
+                    <h3>Vinaphone <span id="splitVinaCount" class="gap-badge">0 thẻ</span></h3>
+                    <button type="button" class="copy-btn" onclick="copySplitGroup('splitVina', this)">Copy</button>
+                </div>
+                <textarea id="splitVina" readonly></textarea>
+            </div>
+            <div id="splitOtherWrap" class="split-group hidden">
+                <div class="split-group-head">
+                    <h3>Khác <span id="splitOtherCount" class="gap-badge">0 thẻ</span></h3>
+                    <button type="button" class="copy-btn" onclick="copySplitGroup('splitOther', this)">Copy</button>
+                </div>
+                <textarea id="splitOther" readonly></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div id="splitDenomResult" class="hidden">
+        <div id="splitDenomStats" class="split-stats"></div>
+        <div id="splitDenomGroups"></div>
+    </div>
+
+    <button class="secondary" onclick="splitCards()">Tách Thẻ</button>
+    <p id="splitError" class="error hidden"></p>
     </div>
 </div>
 
@@ -596,26 +727,214 @@
     }
 
     function padCardSerial(line) {
-        const parts = line.split("\t");
+        const parts = parseCardParts(line);
         if (parts.length < 3) return line;
 
         const targetLen = getSerialTargetLength(parts[0]);
-        if (targetLen === null) return line;
+        if (targetLen === null) return joinCardParts(parts);
 
         const serial = parts[2].trim();
-        if (!/^\d+$/.test(serial) || serial.length >= targetLen) return line;
+        if (/^\d+$/.test(serial) && serial.length < targetLen) {
+            parts[2] = serial.padStart(targetLen, "0");
+        }
+        return joinCardParts(parts);
+    }
 
-        parts[2] = serial.padStart(targetLen, "0");
-        return parts.join("\t");
+    function parseCardParts(line) {
+        if (line.includes("\t")) {
+            return line.split("\t").map(s => s.trim());
+        }
+        const parts = line.trim().split(/\s+/);
+        return parts.length >= 4 ? parts.slice(0, 4) : parts;
+    }
+
+    function joinCardParts(parts) {
+        return parts.slice(0, 4).join("\t");
+    }
+
+    function formatCardForSheet(line) {
+        const parts = parseCardParts(line);
+        return parts.length >= 4 ? joinCardParts(parts) : line;
+    }
+
+    function linesToSheetText(lines) {
+        return lines.map(line => formatCardForSheet(padCardSerial(line))).join("\n");
+    }
+
+    function copySplitGroup(id, btn) {
+        const el = document.getElementById(id);
+        if (!el || !el.value) return;
+        const text = el.value;
+        const done = () => flashCopyBtn(btn);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done).catch(() => {
+                el.select();
+                document.execCommand("copy");
+                done();
+            });
+        } else {
+            el.select();
+            document.execCommand("copy");
+            done();
+        }
+    }
+
+    function copyTextarea(btn) {
+        const ta = btn.closest(".split-group, .denom-group").querySelector("textarea");
+        if (!ta || !ta.value) return;
+        const text = ta.value;
+        const done = () => flashCopyBtn(btn);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done).catch(() => {
+                ta.select();
+                document.execCommand("copy");
+                done();
+            });
+        } else {
+            ta.select();
+            document.execCommand("copy");
+            done();
+        }
+    }
+
+    function flashCopyBtn(btn) {
+        if (!btn) return;
+        const old = btn.textContent;
+        btn.textContent = "Đã copy!";
+        btn.classList.add("copied");
+        setTimeout(() => {
+            btn.textContent = old;
+            btn.classList.remove("copied");
+        }, 1500);
     }
 
     function randomize() {
         const data = document.getElementById("input").value;
-        const numbers = data.split("\n")
+        const numbers = parseCardLines(data);
+        document.getElementById("output").value = shuffle(numbers).join("\n");
+    }
+
+    function parseCardLines(text) {
+        return text.split("\n")
             .map(x => x.trim())
             .filter(Boolean)
             .map(padCardSerial);
-        document.getElementById("output").value = shuffle(numbers).join("\n");
+    }
+
+    function getCardProviderType(provider) {
+        const p = provider.toLowerCase().trim();
+        if (p.includes("viettel") || p === "vt") return "viettel";
+        if (p.includes("vina") || p.includes("vinaphone") || p === "vnp") return "vina";
+        return "other";
+    }
+
+    function getCardDenomination(line) {
+        const parts = parseCardParts(line);
+        return (parts[1] || "").trim();
+    }
+
+    function formatDenomLabel(amount) {
+        const num = parseInt(amount.replace(/\D/g, ""), 10);
+        if (!isNaN(num) && num > 0) {
+            return num.toLocaleString("vi-VN") + "đ";
+        }
+        return amount || "Không rõ";
+    }
+
+    function updateSplitMode() {
+        const mode = document.querySelector('input[name="splitMode"]:checked').value;
+        document.getElementById("splitProviderResult").classList.toggle("hidden", mode !== "provider");
+        document.getElementById("splitDenomResult").classList.toggle("hidden", mode !== "denom");
+    }
+
+    function splitCards() {
+        const errEl = document.getElementById("splitError");
+        errEl.classList.add("hidden");
+
+        const lines = parseCardLines(document.getElementById("splitInput").value);
+        if (!lines.length) {
+            errEl.textContent = "Danh sách thẻ trống.";
+            errEl.classList.remove("hidden");
+            return;
+        }
+
+        const mode = document.querySelector('input[name="splitMode"]:checked').value;
+        if (mode === "provider") {
+            splitByProvider(lines);
+        } else {
+            splitByDenomination(lines);
+        }
+    }
+
+    function splitByProvider(lines) {
+        const groups = { viettel: [], vina: [], other: [] };
+
+        for (const line of lines) {
+            const provider = (parseCardParts(line)[0] || "").trim();
+            groups[getCardProviderType(provider)].push(line);
+        }
+
+        document.getElementById("splitViettel").value = linesToSheetText(groups.viettel);
+        document.getElementById("splitVina").value = linesToSheetText(groups.vina);
+        document.getElementById("splitOther").value = linesToSheetText(groups.other);
+
+        document.getElementById("splitViettelCount").textContent = `${groups.viettel.length} thẻ`;
+        document.getElementById("splitVinaCount").textContent = `${groups.vina.length} thẻ`;
+        document.getElementById("splitOtherCount").textContent = `${groups.other.length} thẻ`;
+
+        const otherWrap = document.getElementById("splitOtherWrap");
+        otherWrap.classList.toggle("hidden", groups.other.length === 0);
+
+        const statsEl = document.getElementById("splitProviderStats");
+        statsEl.innerHTML = `
+            <span class="split-stat viettel">Viettel: ${groups.viettel.length}</span>
+            <span class="split-stat vina">Vinaphone: ${groups.vina.length}</span>
+            ${groups.other.length ? `<span class="split-stat other">Khác: ${groups.other.length}</span>` : ""}
+            <span class="split-stat other">Tổng: ${lines.length}</span>
+        `;
+    }
+
+    function splitByDenomination(lines) {
+        const groups = new Map();
+        const order = [];
+
+        for (const line of lines) {
+            const denom = getCardDenomination(line) || "unknown";
+            if (!groups.has(denom)) {
+                groups.set(denom, []);
+                order.push(denom);
+            }
+            groups.get(denom).push(line);
+        }
+
+        order.sort((a, b) => {
+            const na = parseInt(a.replace(/\D/g, ""), 10) || 0;
+            const nb = parseInt(b.replace(/\D/g, ""), 10) || 0;
+            return na - nb;
+        });
+
+        const container = document.getElementById("splitDenomGroups");
+        container.innerHTML = "";
+
+        let statsHtml = `<span class="split-stat other">Tổng: ${lines.length} thẻ</span>`;
+        for (const denom of order) {
+            const list = groups.get(denom);
+            statsHtml += `<span class="split-stat amount">${formatDenomLabel(denom)}: ${list.length}</span>`;
+
+            const sheetLines = linesToSheetText(list);
+            const block = document.createElement("div");
+            block.className = "denom-group";
+            block.innerHTML = `
+                <div class="split-group-head">
+                    <h4>${formatDenomLabel(denom)} — ${list.length} thẻ</h4>
+                    <button type="button" class="copy-btn" onclick="copyTextarea(this)">Copy</button>
+                </div>
+                <textarea readonly></textarea>
+            `;
+            block.querySelector("textarea").value = sheetLines;
+            container.appendChild(block);
+        }
+        document.getElementById("splitDenomStats").innerHTML = statsHtml;
     }
 
     function getMode() {
