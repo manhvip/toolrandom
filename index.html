@@ -383,6 +383,37 @@
 <div class="box feature-box">
     <button type="button" class="feature-header" onclick="toggleFeature(this)" aria-expanded="false">
         <span class="feature-arrow">▶</span>
+        <span>Tách Tài Khoản Nạp / Đăng Ký</span>
+    </button>
+    <div class="feature-body hidden">
+    <p class="hint">Dán danh sách lẫn: <code>user	pass	sdt	dang ky</code> hoặc <code>user	pass	sdt	nap	số tiền</code>. Tách ra 2 nhóm (giữ nguyên cột).</p>
+    <h3>Danh sách lẫn</h3>
+    <textarea id="accSplitInput" class="tall" placeholder="assassindriver3	assassindriver5	585993348	dang ky&#10;chau18team	chauteam95	593032574	nap	30000"></textarea>
+    <button class="secondary" onclick="splitAccounts()">Tách Danh Sách</button>
+    <p id="accSplitError" class="error hidden"></p>
+    <div id="accSplitStats" class="split-stats"></div>
+    <div class="grid" style="margin-top: 12px;">
+        <div class="split-group">
+            <div class="split-group-head">
+                <h3>Đăng ký <span id="accSplitDkCount" class="gap-badge">0</span></h3>
+                <button type="button" class="copy-btn" onclick="copySplitGroup('accSplitDk', this)">Copy</button>
+            </div>
+            <textarea id="accSplitDk" class="tall" readonly></textarea>
+        </div>
+        <div class="split-group">
+            <div class="split-group-head">
+                <h3>Nạp <span id="accSplitNapCount" class="gap-badge">0</span></h3>
+                <button type="button" class="copy-btn" onclick="copySplitGroup('accSplitNap', this)">Copy</button>
+            </div>
+            <textarea id="accSplitNap" class="tall" readonly></textarea>
+        </div>
+    </div>
+    </div>
+</div>
+
+<div class="box feature-box">
+    <button type="button" class="feature-header" onclick="toggleFeature(this)" aria-expanded="false">
+        <span class="feature-arrow">▶</span>
         <span>Random Danh Sách Số</span>
     </button>
     <div class="feature-body hidden">
@@ -707,6 +738,81 @@
 
         if (lines2.length && mergedCount === 0) {
             errEl.textContent = "Không có user trùng giữa 2 nhóm.";
+            errEl.classList.remove("hidden");
+        }
+    }
+
+    function normalizeAccAction(text) {
+        const t = (text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+        if (!t) return null;
+        if (t === "nap" || t.startsWith("nap ") || t.includes("nap tien")) return "nap";
+        if (t === "dang ky" || t === "dangky" || t === "dk" || t.includes("dang ky")) return "dk";
+        return null;
+    }
+
+    function classifyAccLine(parts) {
+        // Format A: user pass phone action [amount]
+        // Format B: user pass nap amount  (không có SĐT)
+        if (parts.length >= 4) {
+            const a3 = normalizeAccAction(parts[3]);
+            if (a3) return { kind: a3, line: parts.join("\t") };
+        }
+        if (parts.length >= 3) {
+            const a2 = normalizeAccAction(parts[2]);
+            if (a2) return { kind: a2, line: parts.join("\t") };
+        }
+        return null;
+    }
+
+    function splitAccounts() {
+        const errEl = document.getElementById("accSplitError");
+        const statsEl = document.getElementById("accSplitStats");
+        errEl.classList.add("hidden");
+        statsEl.innerHTML = "";
+
+        const lines = document.getElementById("accSplitInput").value
+            .split("\n").map(x => x.trim()).filter(Boolean);
+
+        if (!lines.length) {
+            errEl.textContent = "Danh sách trống — dán tài khoản lẫn vào.";
+            errEl.classList.remove("hidden");
+            document.getElementById("accSplitDk").value = "";
+            document.getElementById("accSplitNap").value = "";
+            document.getElementById("accSplitDkCount").textContent = "0";
+            document.getElementById("accSplitNapCount").textContent = "0";
+            return;
+        }
+
+        const dk = [];
+        const nap = [];
+        const unknown = [];
+
+        for (const raw of lines) {
+            const parts = parseAccLine(raw);
+            if (!parts) continue;
+            const classified = classifyAccLine(parts);
+            if (!classified) {
+                unknown.push(raw);
+                continue;
+            }
+            if (classified.kind === "nap") nap.push(classified.line);
+            else dk.push(classified.line);
+        }
+
+        document.getElementById("accSplitDk").value = dk.join("\n");
+        document.getElementById("accSplitNap").value = nap.join("\n");
+        document.getElementById("accSplitDkCount").textContent = dk.length + " acc";
+        document.getElementById("accSplitNapCount").textContent = nap.length + " acc";
+
+        statsEl.innerHTML =
+            `<span class="split-stat" style="background:#e7f1ff;color:#0d6efd">Đăng ký: ${dk.length}</span>` +
+            `<span class="split-stat amount">Nạp: ${nap.length}</span>` +
+            (unknown.length
+                ? `<span class="split-stat other">Không nhận diện: ${unknown.length}</span>`
+                : "");
+
+        if (unknown.length) {
+            errEl.textContent = "Một số dòng không có cột dang ky/nap — bỏ qua " + unknown.length + " dòng.";
             errEl.classList.remove("hidden");
         }
     }
